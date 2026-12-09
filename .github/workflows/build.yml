@@ -1,4 +1,4 @@
-name: Build & Publish Bee-Phone v20.1.0
+name: Build & Publish Bee-Phone (Auto Version)
 
 on:
   workflow_dispatch:
@@ -13,22 +13,55 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Calculate Next Auto Version
+      id: ver
+      run: |
+        git fetch --tags --force
+        LATEST_TAG=$(git tag -l "v20.1.*" | sort -V | tail -n 1)
+        
+        if [ -z "$LATEST_TAG" ]; then
+          PATCH=0
+        else
+          LAST_PATCH=$(echo "$LATEST_TAG" | awk -F. '{print $3}')
+          PATCH=$((LAST_PATCH + 1))
+        fi
+        
+        VER_NAME="20.1.${PATCH}"
+        VER_CODE=$((200100 + PATCH))
+        
+        echo "ver_name=$VER_NAME" >> $GITHUB_OUTPUT
+        echo "ver_code=$VER_CODE" >> $GITHUB_OUTPUT
+        echo "Next Version: $VER_NAME (Code: $VER_CODE)"
+
+    - name: Setup Permanent Keystore
+      run: |
+        if [ ! -f "bee.keystore" ]; then
+          keytool -genkey -v -keystore bee.keystore -alias beephone -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=BeePhone, OU=Dev, O=TechieBee, L=Dhaka, S=Dhaka, C=BD"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add bee.keystore
+          git commit -m "Add permanent signing keystore"
+          git push
+        fi
 
     - name: Update Package Name, Version & App Icon
       run: |
         NEW_PKG="com.bee.phone"
+        VER_NAME="${{ steps.ver.outputs.ver_name }}"
+        VER_CODE="${{ steps.ver.outputs.ver_code }}"
+        
         find . -type f \( -name "*.kts" -o -name "*.gradle" -o -name "*.xml" -o -name "*.java" -o -name "*.kt" \) -exec sed -i "s/com\.penguin\.dialer/$NEW_PKG/g" {} +
-        sed -i '/targetSdk = 36/a \        versionCode = 200100\n        versionName = "20.1.0"' build.gradle.kts
+        sed -i "/targetSdk = 36/a \        versionCode = $VER_CODE\n        versionName = \"$VER_NAME\"" build.gradle.kts
         
         if [ -f "icon.png" ]; then
-          # পুরোনো সব লঞ্চার আইকন মুছে ফেলা হচ্ছে
           find . -type f \( -name "*ic_launcher*" -o -name "*dialer_icon*" \) -delete
           
-          # AndroidManifest.xml-এ সরাসরি নতুন আইকনের নাম বসিয়ে দেওয়া হচ্ছে
           sed -i -E 's/android:icon="[^"]+"/android:icon="@mipmap\/ic_bee_launcher"/g' AndroidManifest.xml
           sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@mipmap\/ic_bee_launcher"/g' AndroidManifest.xml
           
-          # মূল রিসোর্স ও ওভারলে ফোল্ডারে আইকন বসিয়ে দেওয়া হচ্ছে
           for RES_DIR in "java/com/android/dialer/main/impl/res" "assets/quantum/res" $(find overlay -type d -name "res" 2>/dev/null); do
             if [ -d "$RES_DIR" ]; then
               mkdir -p "$RES_DIR/mipmap-xxhdpi" "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable-nodpi" "$RES_DIR/values"
@@ -72,16 +105,16 @@ jobs:
     - name: Build Unsigned Release APK
       run: ./gradlew assembleRelease
 
-    - name: Generate Keystore & Sign APK
+    - name: Sign APK with Permanent Keystore
       run: |
-        keytool -genkey -v -keystore release.keystore -alias beephone -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=BeePhone, OU=Dev, O=TechieBee, L=Dhaka, S=Dhaka, C=BD"
+        VER_NAME="${{ steps.ver.outputs.ver_name }}"
         APK_PATH=$(find . -path "*/build/outputs/apk/release/*.apk" | head -n 1)
         APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name "apksigner" | sort -V | tail -n 1)
-        "$APKSIGNER" sign --ks release.keystore --ks-pass pass:123456 --key-pass pass:123456 --out Bee-Phone-v20.1.0.apk "$APK_PATH"
+        "$APKSIGNER" sign --ks bee.keystore --ks-pass pass:123456 --key-pass pass:123456 --out "Bee-Phone-v${VER_NAME}.apk" "$APK_PATH"
 
     - name: Publish to GitHub Releases
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: v20.1.0
-        name: Bee-Phone v20.1.0
-        files: Bee-Phone-v20.1.0.apk
+        tag_name: "v${{ steps.ver.outputs.ver_name }}"
+        name: "Bee-Phone v${{ steps.ver.outputs.ver_name }}"
+        files: "Bee-Phone-v${{ steps.ver.outputs.ver_name }}.apk"
