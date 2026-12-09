@@ -21,8 +21,6 @@ jobs:
         sed -i '/targetSdk = 36/a \        versionCode = 200100\n        versionName = "20.1.0"' build.gradle.kts
         
         if [ -f "icon.png" ]; then
-          python3 -c 'from PIL import Image; Image.open("icon.png").convert("RGBA").resize((512, 512)).save("icon_fixed.png", "PNG")' || convert icon.png -resize 512x512 PNG32:icon_fixed.png
-          
           BG_COLOR="#FFFFFF"
           find . -type f \( -name "ic_launcher*.png" -o -name "ic_launcher*.webp" -o -name "ic_launcher*.xml" \) -delete
           
@@ -30,7 +28,7 @@ jobs:
           RES_DIR=$(dirname "$TARGET_DIR")
           
           mkdir -p "$RES_DIR/drawable-nodpi" "$RES_DIR/mipmap-anydpi-v26"
-          cp icon_fixed.png "$RES_DIR/drawable-nodpi/ic_launcher_fg.png"
+          cp icon.png "$RES_DIR/drawable-nodpi/ic_launcher_fg.png"
           
           cat <<EOF > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
         <?xml version="1.0" encoding="utf-8"?>
@@ -51,8 +49,8 @@ jobs:
         </resources>
         EOF
           
-          cp icon_fixed.png "$TARGET_DIR/ic_launcher.png"
-          cp icon_fixed.png "$TARGET_DIR/ic_launcher_round.png"
+          cp icon.png "$TARGET_DIR/ic_launcher.png"
+          cp icon.png "$TARGET_DIR/ic_launcher_round.png"
         fi
 
     - name: Set up JDK 21
