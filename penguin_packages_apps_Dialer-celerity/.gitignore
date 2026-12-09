@@ -1,9 +1,0 @@
-.idea/
-Dialer.iml
-gemini.md
-
-.gradle/
-.kotlin/
-build/
-gradle-modules/*/build/
-local.properties
