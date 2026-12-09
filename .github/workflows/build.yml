@@ -21,20 +21,16 @@ jobs:
       run: |
         git fetch --tags --force
         LATEST_TAG=$(git tag -l "v20.1.*" | sort -V | tail -n 1)
-        
         if [ -z "$LATEST_TAG" ]; then
           PATCH=0
         else
           LAST_PATCH=$(echo "$LATEST_TAG" | awk -F. '{print $3}')
           PATCH=$((LAST_PATCH + 1))
         fi
-        
         VER_NAME="20.1.${PATCH}"
         VER_CODE=$((200100 + PATCH))
-        
         echo "ver_name=$VER_NAME" >> $GITHUB_OUTPUT
         echo "ver_code=$VER_CODE" >> $GITHUB_OUTPUT
-        echo "Next Version: $VER_NAME (Code: $VER_CODE)"
 
     - name: Setup Permanent Keystore
       run: |
@@ -47,7 +43,7 @@ jobs:
           git push
         fi
 
-    - name: Update Package Name, Version & Replace Icon
+    - name: Update Package Name, Version & Full-Size Adaptive Icon
       run: |
         NEW_PKG="com.bee.phone"
         VER_NAME="${{ steps.ver.outputs.ver_name }}"
@@ -57,18 +53,34 @@ jobs:
         sed -i "/targetSdk = 36/a \        versionCode = $VER_CODE\n        versionName = \"$VER_NAME\"" build.gradle.kts
         
         if [ -f "icon.png" ]; then
-          # যেকোনো লঞ্চার আইকন XML থাকলে তা সরিয়ে দেওয়া হচ্ছে যাতে PNG আইকন লোড হয়
-          find . -type f -path "*/mipmap-anydpi*/*" -delete
+          python3 -c 'from PIL import Image; Image.open("icon.png").convert("RGBA").resize((512, 512)).save("icon_fg.png", "PNG")'
           
-          # প্রজেক্টের সবগুলো mipmap ও drawable ফোল্ডারে থাকা পুরোনো লঞ্চার আইকনকে সরাসরি আপনার icon.png দিয়ে রিপ্লেস করা হচ্ছে
-          find . -type f \( -name "ic_launcher*.png" -o -name "ic_launcher*.webp" -o -name "*dialer_icon*.png" \) -exec cp -f icon.png {} +
-          
-          # যদি কোনো লঞ্চার XML ফাইল mipmap-anydpi ছাড়া অন্য ফোল্ডারে থাকে তবে সেটিকেও সরাসরি @drawable/ic_bee_main এ পয়েন্ট করা হচ্ছে
           RES_BASE=$(find . -type d -name "drawable-xxhdpi" | grep "dialer" | head -n 1)
-          if [ -n "$RES_BASE" ]; then
-            cp -f icon.png "$RES_BASE/ic_bee_main.png"
-            sed -i -E 's/android:icon="[^"]+"/android:icon="@drawable\/ic_bee_main"/g' AndroidManifest.xml
-            sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@drawable\/ic_bee_main"/g' AndroidManifest.xml
+          RES_ROOT=$(dirname "$RES_BASE")
+          
+          if [ -n "$RES_ROOT" ]; then
+            mkdir -p "$RES_ROOT/drawable-nodpi" "$RES_ROOT/mipmap-anydpi-v26" "$RES_ROOT/values"
+            cp -f icon_fg.png "$RES_ROOT/drawable-nodpi/ic_bee_fg.png"
+            
+            cat <<EOF > "$RES_ROOT/values/bee_colors.xml"
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <color name="ic_bee_bg">#9C55E8</color>
+        </resources>
+        EOF
+            
+            cat <<EOF > "$RES_ROOT/mipmap-anydpi-v26/ic_bee_main.xml"
+        <?xml version="1.0" encoding="utf-8"?>
+        <adaptive-icon xmlns:android="http://android.com">
+            <background android:drawable="@color/ic_bee_bg"/>
+            <foreground>
+                <inset android:drawable="@drawable/ic_bee_fg" android:inset="16%" />
+            </foreground>
+        </adaptive-icon>
+        EOF
+            
+            sed -i -E 's/android:icon="[^"]+"/android:icon="@mipmap\/ic_bee_main"/g' AndroidManifest.xml
+            sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@mipmap\/ic_bee_main"/g' AndroidManifest.xml
           fi
         fi
 
