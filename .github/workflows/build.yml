@@ -37,48 +37,54 @@ jobs:
         if [ ! -f "bee.keystore" ]; then
           keytool -genkey -v -keystore bee.keystore -alias beephone -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=BeePhone, OU=Dev, O=TechieBee, L=Dhaka, S=Dhaka, C=BD"
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add bee.keystore
           git commit -m "Add permanent signing keystore"
           git push
         fi
 
-    - name: Update Package Name, Version & Full-Size Adaptive Icon
+    - name: Update Package Name, Version & Full Circular Adaptive Icon
       run: |
         NEW_PKG="com.bee.phone"
         VER_NAME="${{ steps.ver.outputs.ver_name }}"
         VER_CODE="${{ steps.ver.outputs.ver_code }}"
-        
+
         find . -type f \( -name "*.kts" -o -name "*.gradle" -o -name "*.xml" -o -name "*.java" -o -name "*.kt" \) -exec sed -i "s/com\.penguin\.dialer/$NEW_PKG/g" {} +
         sed -i "/targetSdk = 36/a \        versionCode = $VER_CODE\n        versionName = \"$VER_NAME\"" build.gradle.kts
-        
+
         if [ -f "icon.png" ]; then
           RES_BASE=$(find . -type d -name "drawable-xxhdpi" | grep "dialer" | head -n 1)
           RES_ROOT=$(dirname "$RES_BASE")
-          
+
           if [ -n "$RES_ROOT" ]; then
             mkdir -p "$RES_ROOT/drawable-nodpi" "$RES_ROOT/mipmap-anydpi-v26" "$RES_ROOT/values"
             cp -f icon.png "$RES_ROOT/drawable-nodpi/ic_bee_fg.png"
-            
+
+            # Background colour = the light purple corner colour of icon.png
             cat <<EOF > "$RES_ROOT/values/bee_colors.xml"
         <?xml version="1.0" encoding="utf-8"?>
         <resources>
-            <color name="ic_bee_bg">#9C55E8</color>
+            <color name="ic_bee_bg">#B473FF</color>
         </resources>
         EOF
-            
+
+            # 12% inset: the dark circle fills the whole launcher mask,
+            # while the phone + bee stay inside the safe zone
             cat <<EOF > "$RES_ROOT/mipmap-anydpi-v26/ic_bee_main.xml"
         <?xml version="1.0" encoding="utf-8"?>
-        <adaptive-icon xmlns:android="http://android.com">
+        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
             <background android:drawable="@color/ic_bee_bg"/>
             <foreground>
-                <inset android:drawable="@drawable/ic_bee_fg" android:inset="16%" />
+                <inset android:drawable="@drawable/ic_bee_fg" android:inset="12%" />
             </foreground>
         </adaptive-icon>
         EOF
-            
-            sed -i -E 's/android:icon="[^"]+"/android:icon="@mipmap\/ic_bee_main"/g' AndroidManifest.xml
-            sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@mipmap\/ic_bee_main"/g' AndroidManifest.xml
+
+            # Apply to every manifest (app, activities, aliases)
+            find . -name "AndroidManifest.xml" -not -path "*/build/*" | while read -r MF; do
+              sed -i -E 's/android:icon="[^"]+"/android:icon="@mipmap\/ic_bee_main"/g' "$MF"
+              sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@mipmap\/ic_bee_main"/g' "$MF"
+            done
           fi
         fi
 
