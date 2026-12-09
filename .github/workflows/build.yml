@@ -1,7 +1,10 @@
-name: Build Bee-Phone v20.1.0 (com.bee.phone)
+name: Build & Publish Bee-Phone v20.1.0
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -11,11 +14,44 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Update Package Name & Inject Version 20.1.0
+    - name: Update Package Name, Version & Adaptive Icon
       run: |
         NEW_PKG="com.bee.phone"
         find . -type f \( -name "*.kts" -o -name "*.gradle" -o -name "*.xml" -o -name "*.java" -o -name "*.kt" \) -exec sed -i "s/com\.penguin\.dialer/$NEW_PKG/g" {} +
         sed -i '/targetSdk = 36/a \        versionCode = 200100\n        versionName = "20.1.0"' build.gradle.kts
+        
+        if [ -f "icon.png" ]; then
+          BG_COLOR="#FFFFFF"
+          find . -type f \( -name "ic_launcher*.png" -o -name "ic_launcher*.webp" -o -name "ic_launcher*.xml" \) -delete
+          
+          TARGET_DIR=$(find . -type d -name "mipmap-xxhdpi" | head -n 1)
+          RES_DIR=$(dirname "$TARGET_DIR")
+          
+          mkdir -p "$RES_DIR/drawable-nodpi" "$RES_DIR/mipmap-anydpi-v26"
+          cp icon.png "$RES_DIR/drawable-nodpi/ic_launcher_fg.png"
+          
+          cat <<EOF > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+        <?xml version="1.0" encoding="utf-8"?>
+        <adaptive-icon xmlns:android="http://android.com">
+            <background android:drawable="@color/ic_launcher_bg"/>
+            <foreground>
+                <inset android:drawable="@drawable/ic_launcher_fg" android:inset="18%" />
+            </foreground>
+        </adaptive-icon>
+        EOF
+          cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+          
+          mkdir -p "$RES_DIR/values"
+          cat <<EOF > "$RES_DIR/values/ic_launcher_background.xml"
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <color name="ic_launcher_bg">$BG_COLOR</color>
+        </resources>
+        EOF
+          
+          cp icon.png "$TARGET_DIR/ic_launcher.png"
+          cp icon.png "$TARGET_DIR/ic_launcher_round.png"
+        fi
 
     - name: Set up JDK 21
       uses: actions/setup-java@v4
@@ -41,8 +77,9 @@ jobs:
         APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name "apksigner" | sort -V | tail -n 1)
         "$APKSIGNER" sign --ks release.keystore --ks-pass pass:123456 --key-pass pass:123456 --out Bee-Phone-v20.1.0.apk "$APK_PATH"
 
-    - name: Upload Signed Release APK
-      uses: actions/upload-artifact@v4
+    - name: Publish to GitHub Releases
+      uses: softprops/action-gh-release@v2
       with:
-        name: Bee-Phone-v20.1.0
-        path: Bee-Phone-v20.1.0.apk
+        tag_name: v20.1.0
+        name: Bee-Phone v20.1.0
+        files: Bee-Phone-v20.1.0.apk
