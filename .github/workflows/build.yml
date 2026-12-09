@@ -1,0 +1,48 @@
+name: Build Bee-Phone v20.1.0 (com.bee.phone)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Update Package Name & Inject Version 20.1.0
+      run: |
+        NEW_PKG="com.bee.phone"
+        find . -type f \( -name "*.kts" -o -name "*.gradle" -o -name "*.xml" -o -name "*.java" -o -name "*.kt" \) -exec sed -i "s/com\.penguin\.dialer/$NEW_PKG/g" {} +
+        sed -i '/targetSdk = 36/a \        versionCode = 200100\n        versionName = "20.1.0"' build.gradle.kts
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'liberica'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+      with:
+        packages: platform-tools build-tools;35.0.0 platforms;android-36
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Build Unsigned Release APK
+      run: ./gradlew assembleRelease
+
+    - name: Generate Keystore & Sign APK
+      run: |
+        keytool -genkey -v -keystore release.keystore -alias beephone -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=BeePhone, OU=Dev, O=TechieBee, L=Dhaka, S=Dhaka, C=BD"
+        APK_PATH=$(find . -path "*/build/outputs/apk/release/*.apk" | head -n 1)
+        APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name "apksigner" | sort -V | tail -n 1)
+        "$APKSIGNER" sign --ks release.keystore --ks-pass pass:123456 --key-pass pass:123456 --out Bee-Phone-v20.1.0.apk "$APK_PATH"
+
+    - name: Upload Signed Release APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: Bee-Phone-v20.1.0
+        path: Bee-Phone-v20.1.0.apk
