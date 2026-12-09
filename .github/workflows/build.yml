@@ -14,43 +14,45 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Update Package Name, Version & Adaptive Icon
+    - name: Update Package Name, Version & App Icon
       run: |
         NEW_PKG="com.bee.phone"
         find . -type f \( -name "*.kts" -o -name "*.gradle" -o -name "*.xml" -o -name "*.java" -o -name "*.kt" \) -exec sed -i "s/com\.penguin\.dialer/$NEW_PKG/g" {} +
         sed -i '/targetSdk = 36/a \        versionCode = 200100\n        versionName = "20.1.0"' build.gradle.kts
         
         if [ -f "icon.png" ]; then
-          BG_COLOR="#FFFFFF"
-          find . -type f \( -name "ic_launcher*.png" -o -name "ic_launcher*.webp" -o -name "ic_launcher*.xml" \) -delete
+          # পুরোনো সব লঞ্চার আইকন মুছে ফেলা হচ্ছে
+          find . -type f \( -name "*ic_launcher*" -o -name "*dialer_icon*" \) -delete
           
-          TARGET_DIR=$(find . -type d -name "mipmap-xxhdpi" | head -n 1)
-          RES_DIR=$(dirname "$TARGET_DIR")
+          # AndroidManifest.xml-এ সরাসরি নতুন আইকনের নাম বসিয়ে দেওয়া হচ্ছে
+          sed -i -E 's/android:icon="[^"]+"/android:icon="@mipmap\/ic_bee_launcher"/g' AndroidManifest.xml
+          sed -i -E 's/android:roundIcon="[^"]+"/android:roundIcon="@mipmap\/ic_bee_launcher"/g' AndroidManifest.xml
           
-          mkdir -p "$RES_DIR/drawable-nodpi" "$RES_DIR/mipmap-anydpi-v26"
-          cp icon.png "$RES_DIR/drawable-nodpi/ic_launcher_fg.png"
-          
-          cat <<EOF > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+          # মূল রিসোর্স ও ওভারলে ফোল্ডারে আইকন বসিয়ে দেওয়া হচ্ছে
+          for RES_DIR in "java/com/android/dialer/main/impl/res" "assets/quantum/res" $(find overlay -type d -name "res" 2>/dev/null); do
+            if [ -d "$RES_DIR" ]; then
+              mkdir -p "$RES_DIR/mipmap-xxhdpi" "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable-nodpi" "$RES_DIR/values"
+              cp icon.png "$RES_DIR/mipmap-xxhdpi/ic_bee_launcher.png"
+              cp icon.png "$RES_DIR/drawable-nodpi/ic_bee_fg.png"
+              
+              cat <<EOF > "$RES_DIR/values/bee_icon_colors.xml"
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <color name="ic_bee_bg">#6A1B9A</color>
+        </resources>
+        EOF
+              
+              cat <<EOF > "$RES_DIR/mipmap-anydpi-v26/ic_bee_launcher.xml"
         <?xml version="1.0" encoding="utf-8"?>
         <adaptive-icon xmlns:android="http://android.com">
-            <background android:drawable="@color/ic_launcher_bg"/>
+            <background android:drawable="@color/ic_bee_bg"/>
             <foreground>
-                <inset android:drawable="@drawable/ic_launcher_fg" android:inset="18%" />
+                <inset android:drawable="@drawable/ic_bee_fg" android:inset="12%" />
             </foreground>
         </adaptive-icon>
         EOF
-          cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
-          
-          mkdir -p "$RES_DIR/values"
-          cat <<EOF > "$RES_DIR/values/ic_launcher_background.xml"
-        <?xml version="1.0" encoding="utf-8"?>
-        <resources>
-            <color name="ic_launcher_bg">$BG_COLOR</color>
-        </resources>
-        EOF
-          
-          cp icon.png "$TARGET_DIR/ic_launcher.png"
-          cp icon.png "$TARGET_DIR/ic_launcher_round.png"
+            fi
+          done
         fi
 
     - name: Set up JDK 21
