@@ -53,14 +53,12 @@ jobs:
         sed -i "/targetSdk = 36/a \        versionCode = $VER_CODE\n        versionName = \"$VER_NAME\"" build.gradle.kts
         
         if [ -f "icon.png" ]; then
-          python3 -c 'from PIL import Image; Image.open("icon.png").convert("RGBA").resize((512, 512)).save("icon_fg.png", "PNG")'
-          
           RES_BASE=$(find . -type d -name "drawable-xxhdpi" | grep "dialer" | head -n 1)
           RES_ROOT=$(dirname "$RES_BASE")
           
           if [ -n "$RES_ROOT" ]; then
             mkdir -p "$RES_ROOT/drawable-nodpi" "$RES_ROOT/mipmap-anydpi-v26" "$RES_ROOT/values"
-            cp -f icon_fg.png "$RES_ROOT/drawable-nodpi/ic_bee_fg.png"
+            cp -f icon.png "$RES_ROOT/drawable-nodpi/ic_bee_fg.png"
             
             cat <<EOF > "$RES_ROOT/values/bee_colors.xml"
         <?xml version="1.0" encoding="utf-8"?>
